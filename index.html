@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ShadowQuant FX — v1.5 Unified Feed</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+:root {
+  --bg1:#020617;--bg2:#071d33;--glass:rgba(255,255,255,0.08);
+  --border:rgba(255,255,255,0.1);--muted:#E6EEF2;
+  --accent:#4EE38A;--warn:#FFD166;--bad:#FF6B6B;--blur:14px;
+}
+html,body{margin:0;padding:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;
+background:linear-gradient(145deg,var(--bg1)0%,var(--bg2)100%);color:var(--muted);height:100%;width:100%;overflow:hidden;}
+body{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:20px;box-sizing:border-box;}
+.container{width:100%;max-width:1200px;height:100%;display:flex;flex-direction:column;gap:16px;overflow-y:auto;padding-bottom:30px;}
+.glass{background:var(--glass);backdrop-filter:blur(var(--blur))saturate(1.8);
+-webkit-backdrop-filter:blur(var(--blur))saturate(1.8);border-radius:16px;border:1px solid var(--border);
+box-shadow:0 12px 40px rgba(0,0,0,0.35);transition:all 0.35s cubic-bezier(0.4,0,0.2,1);}
+.glass:hover{transform:translateY(-2px);border-color:rgba(255,255,255,0.2);}
+.gradient-card{background:linear-gradient(135deg,rgba(78,227,138,0.1),rgba(255,255,255,0.04));}
+.pill{padding:6px 12px;border-radius:10px;background:rgba(255,255,255,0.05);
+border:1px solid var(--border);font-size:12px;transition:all 0.3s ease;cursor:pointer;}
+.pill:hover{background:rgba(78,227,138,0.15);box-shadow:0 0 10px rgba(78,227,138,0.3);}
+.pill:active{background:rgba(78,227,138,0.25);transform:scale(0.98);}
+select,button{background:rgba(255,255,255,0.05);color:var(--muted);border:1px solid var(--border);
+border-radius:8px;padding:8px;transition:all 0.3s ease;cursor:pointer;}
+select option{background-color:#0b1620;color:#E6EEF2;}
+button:hover,select:hover{background:rgba(78,227,138,0.15);box-shadow:0 0 10px rgba(78,227,138,0.3);}
+button:active{background:rgba(78,227,138,0.25);box-shadow:0 0 18px rgba(78,227,138,0.45);
+transform:translateY(1px)scale(0.98);}
+canvas{width:100%!important;height:360px!important;}
+.small{font-size:12px;opacity:0.85;}
+footer{opacity:0.6;transition:opacity 0.3s ease;}footer:hover{opacity:0.9;}
+.logo{width:190px;height:auto;filter:drop-shadow(0 0 14px rgba(78,227,138,0.35));
+transition:all 0.4s ease;}
+.logo:hover{filter:drop-shadow(0 0 24px rgba(78,227,138,0.55))brightness(1.15);transform:scale(1.05);}
+#priceDisplay{font-size:3rem;}#sessionTime{font-size:1rem;font-weight:bold;color:var(--accent);}
+
+/* Overlay */
+#perfOverlay {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  background: var(--glass);
+  backdrop-filter: blur(var(--blur)) saturate(1.8);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 16px;
+  font-size: 12px;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.4);
+  opacity: 0.9;
+}
+#perfOverlay:hover { opacity: 1; transform: translateY(-2px); }
+
+/* small responsive */
+@media (max-width:720px){
+  .logo{width:140px;}
+  #priceDisplay{font-size:2.4rem;}
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+  <header class="glass flex flex-col md:flex-row md:items-center md:justify-between p-5 space-y-4 md:space-y-0">
+    <div class="flex items-center gap-4">
+      <img src="./ShadowQuantFX-Logo.svg" alt="ShadowQuant FX Logo" class="logo" />
+    </div>
+
+    <div class="flex flex-wrap justify-center md:justify-end gap-3">
+      <div class="pill flex items-center gap-2" id="apiStatusRow">
+        <span id="apiStatusDot" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--warn);"></span>
+        <span class="small" id="apiStatusText">API: Connecting…</span>
+      </div>
+
+      <div class="pill flex items-center gap-2" id="memoryStatusRow">
+        <span id="memoryStatusDot" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--warn);"></span>
+        <span id="memoryStatusText" class="small">Memory: Initializing…</span>
+      </div>
+
+      <div class="pill small" id="sessionRow">Session: <span id="sessionTime">00:00:00</span></div>
+    </div>
+  </header>
+
+  <!-- CONTROL PANEL: Two dropdowns (Forex + Indices) -->
+  <section class="glass grid grid-cols-1 md:grid-cols-3 gap-4 p-4 gradient-card">
+    <div class="space-y-2">
+      <label class="small">Forex</label>
+      <select id="forexSelect" class="w-full">
+        <!-- options populated by script -->
+      </select>
+    </div>
+
+    <div class="space-y-2">
+      <label class="small">Indices</label>
+      <select id="indexSelect" class="w-full">
+        <!-- options populated by script -->
+      </select>
+    </div>
+
+    <div class="flex gap-2 items-end">
+      <button id="fetchNow" class="w-full">Fetch Now</button>
+      <button id="toggleBg" class="w-full">Stop BG Sync</button>
+    </div>
+  </section>
+
+  <!-- MAIN CHART PANEL -->
+  <main class="glass p-5 gradient-card flex-grow overflow-auto">
+    <div class="flex items-center justify-between">
+      <div>
+        <div class="text-xs opacity-80">Live Rate / Price</div>
+        <div id="priceDisplay" class="font-bold text-white">$ --</div>
+        <div id="deltaDisplay" class="small opacity-80">Δ --</div>
+      </div>
+
+      <div class="text-right">
+        <div class="small">Active symbol</div>
+        <div id="assetLabel" class="font-semibold text-accent">--</div>
+      </div>
+    </div>
+
+    <div class="mt-4">
+      <canvas id="fxChart"></canvas>
+    </div>
+
+    <div class="mt-5 grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div class="glass p-3"><div class="text-xs opacity-80">24h High</div><div id="high" class="font-semibold">--</div></div>
+      <div class="glass p-3"><div class="text-xs opacity-80">24h Low</div><div id="low" class="font-semibold">--</div></div>
+      <div class="glass p-3"><div class="text-xs opacity-80">Confidence</div><div id="confidenceSmall" class="font-semibold">--</div></div>
+      <div class="glass p-3"><div class="text-xs opacity-80">Volatility (std)</div><div id="volSmall" class="font-semibold">--</div></div>
+    </div>
+  </main>
+
+  <footer class="glass p-3 text-xs small text-center">
+    ShadowQuant FX — v1.5 “Unified Feed” ✦
+  </footer>
+</div>
+
+<!-- Performance Overlay -->
+<div id="perfOverlay">
+  <div>⏱ <b>Latency:</b> <span id="perfLatency">--</span> ms</div>
+  <div>🔁 <b>Cycle:</b> <span id="perfCycle">0</span></div>
+  <div>🕒 <b>Last Update:</b> <span id="perfUpdate">--:--:--</span></div>
+  <div>⚡ <b>Synced:</b> <span id="perfPairs">0/0</span></div>
+</div>
+
+<script>
+/* ---------------------------
+   CONFIG
+   --------------------------- */
+const TWELVE_KEY = "317fbfbac27449e4b615f1e3f1f7a37d"; // your Twelve Data key
+const FOREX_SYMBOLS = ["EUR/USD","GBP/USD","USD/JPY","USD/CHF","USD/CAD","AUD/USD","NZD/USD"];
+const INDEX_SYMBOLS = [{id:"SPX", label:"S&P 500 (SPX)"}, {id:"NDX", label:"NASDAQ-100 (NDX)"}];
+const STORAGE_PREFIX = "SQX_v1_";
+const MAX_POINTS = 200;
+let refreshSeconds = 60; // default, can be changed via UI
+let bgTimer = null;
+let cycle = 0;
+let cache = {}; // { symbol: { labels:[], data:[] } }
+let chart = null;
+let activeSymbol = null;
+
+/* ---------------------------
+   DOM
+   --------------------------- */
+const forexSelect = document.getElementById('forexSelect');
+const indexSelect = document.getElementById('indexSelect');
+const fetchNowBtn = document.getElementById('fetchNow');
+const toggleBgBtn = document.getElementById('toggleBg');
+const priceDisplay = document.getElementById('priceDisplay');
+const deltaDisplay = document.getElementById('deltaDisplay');
+const assetLabel = document.getElementById('assetLabel');
+const fxChartCtx = document.getElementById('fxChart').getContext('2d');
+const highEl = document.getElementById('high');
+const lowEl = document.getElementById('low');
+const confEl = document.getElementById('confidenceSmall');
+const volEl = document.getElementById('volSmall');
+const apiDot = document.getElementById('apiStatusDot');
+const apiStatusText = document.getElementById('apiStatusText');
+const memoryDot = document.getElementById('memoryStatusDot');
+const memoryText = document.getElementById('memoryStatusText');
+const sessionTimeEl = document.getElementById('sessionTime');
+const perfLatencyEl = document.getElementById('perfLatency');
+const perfCycleEl = document.getElementById('perfCycle');
+const perfUpdateEl = document.getElementById('perfUpdate');
+const perfPairsEl = document.getElementById('perfPairs');
+
+/* ---------------------------
+   UTIL: localStorage 24h cache helpers
+   --------------------------- */
+function lsKey(sym){ return STORAGE_PREFIX + "series_" + sym.replace(/\//g,'_'); }
+function saveToLS(sym, labels, data){
+  try{
+    const payload = { labels, data, ts: Date.now() };
+    localStorage.setItem(lsKey(sym), JSON.stringify(payload));
+  }catch(e){ console.warn("saveToLS", e); }
+}
+function loadFromLS(sym){
+  try{
+    const raw = localStorage.getItem(lsKey(sym));
+    if(!raw) return null;
+    const obj = JSON.parse(raw);
+    if(!obj.ts) return null;
+    // expire after 24h
+    if(Date.now() - obj.ts > 24*60*60*1000){ localStorage.removeItem(lsKey(sym)); return null; }
+    return obj;
+  }catch(e){ return null; }
+}
+
+/* ---------------------------
+   INIT UI OPTIONS
+   --------------------------- */
+function populateDropdowns(){
+  forexSelect.innerHTML = "";
+  FOREX_SYMBOLS.forEach(s => {
+    const o = document.createElement('option');
+    o.value = s;
+    o.textContent = s;
+    forexSelect.appendChild(o);
+    // init cache from LS
+    const ls = loadFromLS(s);
+    if(ls) cache[s] = { labels: ls.labels.slice(), data: ls.data.slice() };
+  });
+
+  indexSelect.innerHTML = "";
+  INDEX_SYMBOLS.forEach(obj => {
+    const o = document.createElement('option');
+    o.value = obj.id;
+    o.textContent = obj.label;
+    indexSelect.appendChild(o);
+    const ls = loadFromLS(obj.id);
+    if(ls) cache[obj.id] = { labels: ls.labels.slice(), data: ls.data.slice() };
+  });
+}
+
+/* ---------------------------
+   API FETCH (Twelve Data)
+   uses the price endpoint: /price?symbol=SYMBOL&apikey=KEY
+   For forex we use "EUR/USD" format; for indices "SPX" & "NDX"
+   --------------------------- */
+async function fetchPrice(symbol){
+  const baseUrl = "https://api.twelvedata.com/price";
+  const url = `${baseUrl}?symbol=${encodeURIComponent(symbol)}&apikey=${TWELVE_KEY}`;
+  const t0 = performance.now();
+  try{
+    const resp = await fetch(url);
+    const json = await resp.json();
+    // Twelve Data returns { price: "123.45" }
+    if(json && (json.price || json.value || json.close)){
+      // prefer json.price
+      const raw = json.price ?? json.value ?? json.close;
+      const val = Number(raw);
+      apiDot.style.background = 'var(--accent)';
+      apiStatusText.textContent = 'API: Active';
+      const t1 = performance.now();
+      perfLatencyEl.textContent = (t1 - t0).toFixed(1);
+      return isFinite(val) ? val : null;
+    } else {
+      // API could return error: { "message": "...", "code": ...}
+      apiDot.style.background = 'var(--bad)';
+      apiStatusText.textContent = json.message ? `API: ${json.message}` : 'API: No price';
+      perfLatencyEl.textContent = '--';
+      return null;
+    }
+  }catch(err){
+    console.warn("fetchPrice error", err);
+    apiDot.style.background = 'var(--bad)';
+    apiStatusText.textContent = 'API: Error';
+    perfLatencyEl.textContent = '--';
+    return null;
+  }
+}
+
+/* ---------------------------
+   CHART / UI
+   --------------------------- */
+function ensureCache(sym){
+  if(!cache[sym]) cache[sym] = { labels: [], data: [] };
+}
+
+function computeStats(arr){
+  if(!arr || arr.length === 0) return { hi: null, lo: null, std: null, conf: null };
+  const hi = Math.max(...arr), lo = Math.min(...arr);
+  const mean = arr.reduce((a,b)=>a+b,0)/arr.length;
+  const variance = arr.reduce((a,b)=>a + Math.pow(b-mean,2),0)/arr.length;
+  const std = Math.sqrt(variance);
+  const conf = Math.round(Math.max(5, Math.min(99, 100/(1 + std*50))));
+  return { hi, lo, std, conf };
+}
+
+function drawChartFor(sym){
+  const s = cache[sym];
+  if(!s || !s.data.length) {
+    // clear chart if exists
+    if(chart){ chart.data.labels = []; chart.data.datasets[0].data = []; chart.update(); }
+    highEl.textContent = '--'; lowEl.textContent = '--'; volEl.textContent = '--'; confEl.textContent = '--';
+    priceDisplay.textContent = '--'; deltaDisplay.textContent = '--';
+    return;
+  }
+  const labels = s.labels.slice(-MAX_POINTS);
+  const data = s.data.slice(-MAX_POINTS);
+  const color = (data[data.length-1] >= data[0]) ? '#4EE38A' : '#FF6B6B';
+
+  if(!chart){
+    chart = new Chart(fxChartCtx, {
+      type: 'line',
+      data: { labels, datasets: [{ label: sym, data, borderColor: color, borderWidth: 2, pointRadius: 0, tension: 0.12 }] },
+      options: {
+        animation: { duration: 200 },
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: '#cbd5e1' } },
+          y: { ticks: { color: '#cbd5e1' } }
+        }
+      }
+    });
+  } else {
+    chart.data.labels = labels;
+    chart.data.datasets[0].data = data;
+    chart.data.datasets[0].borderColor = color;
+    chart.update('none');
+  }
+
+  const stats = computeStats(data);
+  highEl.textContent = stats.hi !== null ? stats.hi.toFixed(4) : '--';
+  lowEl.textContent = stats.lo !== null ? stats.lo.toFixed(4) : '--';
+  volEl.textContent = stats.std !== null ? stats.std.toFixed(5) : '--';
+  confEl.textContent = stats.conf !== null ? `${stats.conf}%` : '--';
+}
+
+/* ---------------------------
+   SINGLE SYMBOL UPDATE (fetch + cache + optional UI update)
+   --------------------------- */
+async function fetchAndAppend(sym, { updateUIIfActive = true } = {}){
+  // sym is either "EUR/USD" or "SPX" / "NDX"
+  const val = await fetchPrice(sym);
+  if(val === null) return null;
+  ensureCache(sym);
+
+  const prev = cache[sym].data.length ? cache[sym].data[cache[sym].data.length - 1] : val;
+  const tsLabel = new Date().toLocaleTimeString();
+  cache[sym].labels.push(tsLabel);
+  cache[sym].data.push(val);
+  while(cache[sym].data.length > MAX_POINTS){
+    cache[sym].data.shift();
+    cache[sym].labels.shift();
+  }
+
+  // persist into localStorage quick 24h cache
+  try{ saveToLS(sym, cache[sym].labels, cache[sym].data); }catch(e){}
+
+  // if this is currently selected in UI, update the main panel
+  if(updateUIIfActive && activeSymbol === sym){
+    assetLabel.textContent = sym;
+    priceDisplay.textContent = val.toFixed(4);
+    deltaDisplay.textContent = `${(val - prev >= 0 ? '+' : '') + (val - prev).toFixed(4)}`;
+    drawChartFor(sym);
+  }
+  return val;
+}
+
+/* ---------------------------
+   COLLECT ALL SYMBOLS (sequential, updates cache)
+   --------------------------- */
+async function collectAll(){
+  cycle++;
+  let successCount = 0;
+  perfCycleEl.textContent = cycle;
+  const allSymbols = [...FOREX_SYMBOLS, ...INDEX_SYMBOLS.map(i=>i.id)];
+  for(const sym of allSymbols){
+    // stagger / breathe lightly between calls to avoid burst rate issues
+    const val = await fetchAndAppend(sym, { updateUIIfActive: true });
+    if(val !== null) successCount++;
+    // small pause to avoid hammering (very small)
+    await new Promise(res => setTimeout(res, 120)); // 120ms between calls
+  }
+  updateMemoryUI();
+  perfUpdateEl.textContent = new Date().toLocaleTimeString();
+  perfPairsEl.textContent = `${successCount}/${allSymbols.length}`;
+}
+
+/* ---------------------------
+   BACKGROUND LOOP
+   --------------------------- */
+function startBG(){
+  if(bgTimer) clearInterval(bgTimer);
+  // run immediately once
+  collectAll();
+  toggleBgBtn.textContent = "Stop BG Sync";
+  const rateMs = refreshSeconds * 1000;
+  bgTimer = setInterval(collectAll, rateMs);
+}
+function stopBG(){
+  if(bgTimer) clearInterval(bgTimer);
+  bgTimer = null;
+  toggleBgBtn.textContent = "Start BG Sync";
+}
+
+/* ---------------------------
+   MEMORY UI
+   --------------------------- */
+function updateMemoryUI(){
+  const total = Object.values(cache).reduce((s,o)=> s + (o.data?o.data.length:0), 0);
+  memoryText.textContent = `Memory: ${total} pts`;
+  memoryDot.style.background = total > 500 ? 'var(--accent)' : (total > 100 ? 'var(--warn)' : 'var(--bad)');
+  // persist overall small snapshot
+  try{ localStorage.setItem(STORAGE_PREFIX + 'snapshot_ts', Date.now().toString()); }catch(e){}
+}
+
+/* ---------------------------
+   UI wiring: dropdown switching behavior
+   - activeSymbol is set by either dropdown; immediate show cached then fetch new tick
+   --------------------------- */
+function setActiveSymbol(sym){
+  activeSymbol = sym;
+  assetLabel.textContent = sym;
+  // show cached first (if present)
+  if(cache[sym] && cache[sym].data.length){
+    drawChartFor(sym);
+    // show latest cached price immediately
+    const latest = cache[sym].data[cache[sym].data.length - 1];
+    priceDisplay.textContent = latest.toFixed(4);
+    deltaDisplay.textContent = '--';
+  } else {
+    // clear UI while we fetch
+    priceDisplay.textContent = '--';
+    deltaDisplay.textContent = '--';
+    if(chart){ chart.data.labels = []; chart.data.datasets[0].data = []; chart.update(); }
+    highEl.textContent = '--'; lowEl.textContent = '--'; volEl.textContent = '--'; confEl.textContent = '--';
+  }
+  // fetch immediate latest tick for this symbol and update UI
+  fetchAndAppend(sym, { updateUIIfActive: true }).catch(()=>{});
+}
+
+/* ---------------------------
+   INIT / EVENT HOOKS
+   --------------------------- */
+populateDropdowns();
+
+// default selections
+forexSelect.value = FOREX_SYMBOLS[0];
+indexSelect.value = INDEX_SYMBOLS[0].id;
+
+// set initial activeSymbol to forex selection by default
+setActiveSymbol(forexSelect.value);
+
+forexSelect.addEventListener('change', (e)=>{
+  // when user picks forex, clear index selection highlight
+  indexSelect.selectedIndex = -1;
+  refreshSeconds = Number(document.getElementById('refreshRate')?.value) || refreshSeconds;
+  setActiveSymbol(e.target.value);
+});
+
+indexSelect.addEventListener('change', (e)=>{
+  // when user picks index, clear forex selection highlight
+  forexSelect.selectedIndex = -1;
+  setActiveSymbol(e.target.value);
+});
+
+// wire fetch now & toggle bg
+fetchNowBtn.addEventListener('click', () => collectAll());
+toggleBgBtn.addEventListener('click', () => { if(bgTimer) stopBG(); else startBG(); });
+
+// simple refresh rate control (reuse existing select if present else keep default)
+// if user later adds refresh UI, wire it to set refreshSeconds and restart BG
+// small session timer
+(function sessionTimer(){
+  const start = Date.now();
+  setInterval(()=> {
+    const elapsed = Math.floor((Date.now() - start)/1000);
+    const h = String(Math.floor(elapsed/3600)).padStart(2,'0');
+    const m = String(Math.floor((elapsed%3600)/60)).padStart(2,'0');
+    const s = String(elapsed%60).padStart(2,'0');
+    sessionTimeEl.textContent = `${h}:${m}:${s}`;
+  }, 1000);
+})();
+
+// fill perf overlay initial numbers
+perfPairsEl.textContent = `0/${FOREX_SYMBOLS.length + INDEX_SYMBOLS.length}`;
+
+// start background engine
+startBG();
+
+/* ---------------------------
+   Expose for debugging (optional)
+   --------------------------- */
+window.SQX = {
+  cache,
+  collectAll,
+  fetchAndAppend,
+  startBG,
+  stopBG
+};
+</script>
+</body>
+</html>
